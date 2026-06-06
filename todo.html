@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>每日待办</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: '#f0f2f5',
+            primary: '#7c3aed',
+            danger: '#f56565',
+            success: '#48bb78',
+            warning: '#ed8936',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background: #f0f2f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; }
+    .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.06); }
+    .form-input {
+      width: 100%; padding: 12px 16px; border: 1.5px solid #e5e7eb; border-radius: 12px;
+      font-size: 14px; outline: none; transition: border-color 0.15s; background: #fff;
+    }
+    .form-input:focus { border-color: #7c3aed; }
+    .todo-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; transition: background 0.15s; }
+    .todo-item:hover { background: #f7f8fa; }
+    .todo-check {
+      width: 22px; height: 22px; border-radius: 50%; border: 2px solid #d1d5db;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; transition: all 0.2s;
+    }
+    .todo-check:hover { border-color: #7c3aed; transform: scale(1.1); }
+    .todo-check.checked { background: #7c3aed; border-color: #7c3aed; }
+    .todo-check.checked::after { content: '\2713'; color: #fff; font-size: 12px; font-weight: 700; }
+    .todo-text { flex: 1; font-size: 14px; color: #374151; line-height: 1.5; word-break: break-all; }
+    .todo-text.done { text-decoration: line-through; color: #9ca3af; }
+    .todo-priority { font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 500; flex-shrink: 0; }
+    .todo-priority.high { background: #fef2f2; color: #f56565; }
+    .todo-priority.medium { background: #fffbeb; color: #d97706; }
+    .todo-priority.low { background: #f0fdf4; color: #22c55e; }
+    .todo-del { opacity: 0; font-size: 14px; color: #d1d5db; cursor: pointer; transition: all 0.15s; padding: 2px 6px; border-radius: 6px; }
+    .todo-item:hover .todo-del { opacity: 1; }
+    .todo-del:hover { color: #f56565; background: #fef2f2; }
+    .date-btn { padding: 6px 16px; border-radius: 10px; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.15s; border: none; }
+    .date-btn:hover { opacity: 0.85; }
+    .stat-num { font-variant-numeric: tabular-nums; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen p-6">
+
+  <!-- Header -->
+  <div class="mb-6 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+      <a href="index.html" class="w-10 h-10 rounded-xl bg-white flex items-center justify-center hover:bg-gray-50 transition-colors" style="text-decoration:none">
+        <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+      </a>
+      <div>
+        <h1 class="text-2xl font-bold text-gray-800">每日待办</h1>
+        <p class="text-sm text-gray-400 mt-0.5" id="dateLabel"></p>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <div class="card px-5 py-2.5 flex items-center gap-2">
+        <span class="text-sm text-gray-400">今日完成</span>
+        <span class="text-lg font-bold text-success stat-num" id="doneCount">0</span>
+        <span class="text-gray-300">/</span>
+        <span class="text-lg font-bold text-gray-700 stat-num" id="totalCount">0</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Date navigation -->
+  <div class="card p-3 mb-5 flex items-center justify-between">
+    <button class="date-btn bg-gray-100 text-gray-600 hover:bg-gray-200" id="prevDay">
+      <span class="flex items-center gap-1">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+        前一天
+      </span>
+    </button>
+    <button class="date-btn bg-primary text-white" id="todayBtn">回到今天</button>
+    <button class="date-btn bg-gray-100 text-gray-600 hover:bg-gray-200" id="nextDay">
+      <span class="flex items-center gap-1">
+        后一天
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+      </span>
+    </button>
+  </div>
+
+  <!-- Add todo input -->
+  <div class="card p-5 mb-5">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-purple-50 flex items-center justify-center flex-shrink-0">
+        <svg class="w-4 h-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+      </div>
+      <input type="text" id="todoInput" class="form-input" placeholder="输入待办事项，回车添加（ ! 紧急，~ 低优先级）" style="border:none;padding:8px 0;box-shadow:none">
+    </div>
+  </div>
+
+  <!-- Pending todos -->
+  <div class="card p-6 mb-5">
+    <div class="flex items-center gap-2 mb-5">
+      <span class="w-2.5 h-2.5 rounded-full bg-primary"></span>
+      <h3 class="text-sm font-semibold text-gray-700">待完成</h3>
+      <span class="text-xs text-gray-300 ml-1" id="pendingCount"></span>
+    </div>
+    <div id="todoList" class="space-y-2"></div>
+    <div id="todoEmpty" class="text-sm text-gray-300 text-center py-12 hidden">暂无待办事项</div>
+  </div>
+
+  <!-- Completed todos -->
+  <div class="card p-6" id="doneCard">
+    <div class="flex items-center justify-between mb-5">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-success"></span>
+        <h3 class="text-sm font-semibold text-gray-700">已完成</h3>
+        <span class="text-xs text-gray-300 ml-1" id="doneCountLabel"></span>
+      </div>
+      <button id="clearDoneBtn" class="text-xs text-gray-300 hover:text-red-400 transition-colors px-3 py-1 rounded-lg hover:bg-red-50">清除全部</button>
+    </div>
+    <div id="doneList" class="space-y-2"></div>
+  </div>
+
+<script>
+(function() {
+  'use strict';
+
+  var LS_TODOS = 'money_todos';
+  var STORAGE_KEY = 'money_bills';
+  var LS_DAILY_BUDGET = 'money_daily_budget';
+  var LS_BUFFER_FUND = 'money_buffer_fund';
+  var LS_INITIAL_SAVINGS = 'money_initial_savings';
+  var LS_MONTHLY_INCOME = 'money_monthly_income';
+
+  var now = new Date();
+  var todayStr = fmtDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  var selectedDate = todayStr;
+  var cloudReady = false;
+
+  var MONTH_CN = ['','1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+  var WEEK_CN = ['周日','周一','周二','周三','周四','周五','周六'];
+
+  // ==================== Utils ====================
+  function fmtDate(y, m, d) {
+    return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  }
+
+  // ==================== Data ====================
+  function loadTodos() {
+    try { return JSON.parse(localStorage.getItem(LS_TODOS) || '[]'); }
+    catch (e) { return []; }
+  }
+  function saveTodos(todos) {
+    localStorage.setItem(LS_TODOS, JSON.stringify(todos));
+  }
+  function getTodosForDate(dateStr) {
+    return loadTodos().filter(function(t) { return t.date === dateStr; });
+  }
+  function addTodo(text, priority) {
+    var todos = loadTodos();
+    todos.push({
+      id: Date.now().toString(),
+      date: selectedDate,
+      text: text,
+      priority: priority || 'medium',
+      done: false,
+      createdAt: new Date().toISOString(),
+    });
+    saveTodos(todos);
+  }
+  function toggleTodo(id) {
+    var todos = loadTodos();
+    for (var i = 0; i < todos.length; i++) {
+      if (todos[i].id === id) {
+        todos[i].done = !todos[i].done;
+        todos[i].doneAt = todos[i].done ? new Date().toISOString() : null;
+        break;
+      }
+    }
+    saveTodos(todos);
+  }
+  function deleteTodo(id) {
+    saveTodos(loadTodos().filter(function(t) { return t.id !== id; }));
+  }
+  function clearDoneTodos() {
+    saveTodos(loadTodos().filter(function(t) { return !t.done || t.date !== selectedDate; }));
+  }
+
+  function loadBills() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+    catch (e) { return []; }
+  }
+  function getDailyBudget() { return parseFloat(localStorage.getItem(LS_DAILY_BUDGET)) || 3000; }
+  function getBufferFund() { return parseFloat(localStorage.getItem(LS_BUFFER_FUND)) || 2000; }
+  function getInitialSavings() { return parseFloat(localStorage.getItem(LS_INITIAL_SAVINGS)) || 0; }
+  function getMonthlyIncome() { return parseFloat(localStorage.getItem(LS_MONTHLY_INCOME)) || 0; }
+
+  // ==================== Cloud Sync ====================
+  function cloudSync() {
+    if (!cloudReady) return;
+    var data = {
+      bills: loadBills(),
+      dailyBudget: getDailyBudget(),
+      bufferFund: getBufferFund(),
+      initialSavings: getInitialSavings(),
+      monthlyIncome: getMonthlyIncome(),
+      todos: loadTodos(),
+    };
+    fetch('/api/data', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }).catch(function() {});
+  }
+
+  function loadFromCloud(callback) {
+    fetch('/api/data')
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data) {
+          if (data.todos && data.todos.length > loadTodos().length) {
+            localStorage.setItem(LS_TODOS, JSON.stringify(data.todos));
+          }
+          if (data.bills && data.bills.length > loadBills().length) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data.bills));
+          }
+          if (data.dailyBudget != null) localStorage.setItem(LS_DAILY_BUDGET, String(data.dailyBudget));
+          if (data.bufferFund != null) localStorage.setItem(LS_BUFFER_FUND, String(data.bufferFund));
+          if (data.initialSavings != null) localStorage.setItem(LS_INITIAL_SAVINGS, String(data.initialSavings));
+          if (data.monthlyIncome != null) localStorage.setItem(LS_MONTHLY_INCOME, String(data.monthlyIncome));
+        }
+        cloudReady = true;
+        if (callback) callback();
+      })
+      .catch(function() {
+        cloudReady = true;
+        if (callback) callback();
+      });
+  }
+
+  // ==================== Render ====================
+  var priorityOrder = { high: 0, medium: 1, low: 2 };
+  var priorityLabels = { high: '紧急', medium: '普通', low: '低' };
+
+  function render() {
+    // Date label
+    var parts = selectedDate.split('-');
+    var dateObj = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+    var weekDay = WEEK_CN[dateObj.getDay()];
+    var label = parseInt(parts[1]) + '月' + parseInt(parts[2]) + '日 ' + weekDay;
+    if (selectedDate === todayStr) label = '今天 · ' + label;
+    document.getElementById('dateLabel').textContent = label;
+
+    var todos = getTodosForDate(selectedDate);
+    var pending = todos.filter(function(t) { return !t.done; }).sort(function(a, b) {
+      return (priorityOrder[a.priority] || 1) - (priorityOrder[b.priority] || 1);
+    });
+    var done = todos.filter(function(t) { return t.done; });
+
+    // Stats
+    document.getElementById('doneCount').textContent = done.length;
+    document.getElementById('totalCount').textContent = todos.length;
+    document.getElementById('pendingCount').textContent = pending.length > 0 ? pending.length + '项' : '';
+    document.getElementById('doneCountLabel').textContent = done.length > 0 ? done.length + '项' : '';
+
+    // Pending list
+    var listEl = document.getElementById('todoList');
+    var emptyEl = document.getElementById('todoEmpty');
+    listEl.innerHTML = '';
+
+    if (pending.length === 0) {
+      emptyEl.classList.remove('hidden');
+    } else {
+      emptyEl.classList.add('hidden');
+      pending.forEach(function(todo) {
+        var item = document.createElement('div');
+        item.className = 'todo-item';
+        item.innerHTML =
+          '<div class="todo-check" data-id="' + todo.id + '"></div>' +
+          '<span class="todo-text">' + todo.text.replace(/</g, '&lt;') + '</span>' +
+          '<span class="todo-priority ' + todo.priority + '">' + priorityLabels[todo.priority] + '</span>' +
+          '<span class="todo-del" data-del="' + todo.id + '">✕</span>';
+        listEl.appendChild(item);
+      });
+    }
+
+    // Done list
+    var doneListEl = document.getElementById('doneList');
+    var doneCard = document.getElementById('doneCard');
+    doneListEl.innerHTML = '';
+
+    if (done.length === 0) {
+      doneCard.style.display = 'none';
+    } else {
+      doneCard.style.display = '';
+      done.forEach(function(todo) {
+        var item = document.createElement('div');
+        item.className = 'todo-item';
+        item.innerHTML =
+          '<div class="todo-check checked" data-id="' + todo.id + '"></div>' +
+          '<span class="todo-text done">' + todo.text.replace(/</g, '&lt;') + '</span>' +
+          '<span class="todo-del" data-del="' + todo.id + '">✕</span>';
+        doneListEl.appendChild(item);
+      });
+    }
+
+    // Bind check events
+    listEl.querySelectorAll('.todo-check').forEach(function(el) {
+      el.addEventListener('click', function() {
+        toggleTodo(el.dataset.id);
+        render();
+      });
+    });
+    doneListEl.querySelectorAll('.todo-check').forEach(function(el) {
+      el.addEventListener('click', function() {
+        toggleTodo(el.dataset.id);
+        render();
+      });
+    });
+
+    // Bind delete events
+    var allDels = document.querySelectorAll('.todo-del');
+    allDels.forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        deleteTodo(btn.dataset.del);
+        render();
+      });
+    });
+
+    cloudSync();
+  }
+
+  // ==================== Input ====================
+  document.getElementById('todoInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') {
+      var text = this.value.trim();
+      if (!text) return;
+      var priority = 'medium';
+      if (text.startsWith('!')) { priority = 'high'; text = text.slice(1).trim(); }
+      else if (text.startsWith('~')) { priority = 'low'; text = text.slice(1).trim(); }
+      addTodo(text, priority);
+      this.value = '';
+      render();
+    }
+  });
+
+  // ==================== Date Navigation ====================
+  document.getElementById('prevDay').addEventListener('click', function() {
+    var d = new Date(selectedDate + 'T00:00:00');
+    d.setDate(d.getDate() - 1);
+    selectedDate = fmtDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    render();
+  });
+
+  document.getElementById('nextDay').addEventListener('click', function() {
+    var d = new Date(selectedDate + 'T00:00:00');
+    d.setDate(d.getDate() + 1);
+    selectedDate = fmtDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    render();
+  });
+
+  document.getElementById('todayBtn').addEventListener('click', function() {
+    selectedDate = todayStr;
+    render();
+  });
+
+  document.getElementById('clearDoneBtn').addEventListener('click', function() {
+    clearDoneTodos();
+    render();
+  });
+
+  // ==================== Init ====================
+  loadFromCloud(function() {
+    render();
+  });
+
+})();
+</script>
+</body>
+</html>

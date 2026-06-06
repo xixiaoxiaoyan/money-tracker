@@ -1,0 +1,5 @@
+name = "money"
+pages_build_output_dir = "."
+kv_namespaces = [
+  { binding = "MONEY_DATA", id = "4981297c982c456fae01f102494cf86b" }
+]

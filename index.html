@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Money</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    }
+    .board-card {
+      background: rgba(255,255,255,0.95);
+      border-radius: 24px;
+      transition: all 0.3s cubic-bezier(0.4,0,0.2,1);
+      cursor: pointer;
+      text-decoration: none;
+      display: block;
+    }
+    .board-card:hover {
+      transform: translateY(-8px);
+      box-shadow: 0 24px 64px rgba(0,0,0,0.18);
+    }
+    .board-card:active {
+      transform: translateY(-4px);
+    }
+  </style>
+</head>
+<body class="flex items-center justify-center p-6">
+
+  <div class="max-w-2xl w-full">
+    <div class="text-center mb-14">
+      <div class="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-white/20 backdrop-blur-sm mb-5">
+        <span class="text-4xl">💰</span>
+      </div>
+      <h1 class="text-5xl font-bold text-white mb-3 tracking-tight">Money</h1>
+      <p class="text-white/50 text-sm">个人财务与任务管理</p>
+    </div>
+
+    <div class="grid grid-cols-2 gap-7">
+      <!-- 财务记录 -->
+      <a href="finance.html" class="board-card p-10">
+        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center mb-6">
+          <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+        </div>
+        <h2 class="text-xl font-bold text-gray-800 mb-2">财务记录</h2>
+        <p class="text-sm text-gray-400 leading-relaxed">记账 · 预算管理<br>存款追踪 · FIRE退休测算</p>
+        <div class="mt-6 flex items-center text-sm text-blue-500 font-medium">
+          进入
+          <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+        </div>
+      </a>
+
+      <!-- 待办事项 -->
+      <a href="todo.html" class="board-card p-10">
+        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-500 to-purple-600 flex items-center justify-center mb-6">
+          <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+          </svg>
+        </div>
+        <h2 class="text-xl font-bold text-gray-800 mb-2">待办事项</h2>
+        <p class="text-sm text-gray-400 leading-relaxed">每日任务管理<br>优先级 · 进度追踪</p>
+        <div class="mt-6 flex items-center text-sm text-purple-500 font-medium">
+          进入
+          <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+        </div>
+      </a>
+    </div>
+  </div>
+
+</body>
+</html>

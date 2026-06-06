@@ -1,0 +1,1750 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>财务仪表盘</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: '#f0f2f5',
+            card: '#ffffff',
+            primary: '#4f6ef7',
+            danger: '#f56565',
+            success: '#48bb78',
+            warning: '#ed8936',
+            info: '#4299e1',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background: #f0f2f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; }
+    .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.06); }
+    .stat-card { transition: transform 0.2s, box-shadow 0.2s; }
+    .stat-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    .stat-card.clickable { cursor: pointer; }
+    .stat-card.clickable:hover { transform: translateY(-3px); box-shadow: 0 6px 16px rgba(0,0,0,0.1); }
+    .progress-bar { height: 6px; border-radius: 3px; background: #f0f0f0; overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 3px; transition: width 0.6s ease; }
+
+    .calendar-cell { min-height: 54px; border-radius: 8px; cursor: pointer; transition: all 0.15s ease; padding: 3px 4px; }
+    .calendar-cell:hover { background: #f7f8fa; }
+    .calendar-cell.is-today { background: #eef1ff; }
+    .calendar-cell.is-selected { background: #4f6ef7 !important; box-shadow: 0 2px 8px rgba(79,110,247,0.3); }
+    .calendar-cell.is-selected .day-num { color: #fff !important; font-weight: 700; }
+    .calendar-cell.is-selected .day-income { color: #c3f0db !important; }
+    .calendar-cell.is-selected .day-expense { color: #fecaca !important; }
+    .calendar-cell.is-empty { cursor: default; }
+    .calendar-cell.is-empty:hover { background: transparent; }
+
+    .modal-mask {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.35); backdrop-filter: blur(2px);
+      display: flex; align-items: center; justify-content: center; z-index: 100;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s;
+    }
+    .modal-mask.is-open { opacity: 1; pointer-events: auto; }
+    .modal-box {
+      background: #fff; border-radius: 20px; width: 420px; max-width: 92vw;
+      padding: 28px 32px 24px; box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+      transform: translateY(20px); transition: transform 0.25s cubic-bezier(0.4,0,0.2,1);
+    }
+    .modal-mask.is-open .modal-box { transform: translateY(0); }
+    .type-tab {
+      flex: 1; text-align: center; padding: 8px 0; border-radius: 10px;
+      font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.15s; color: #9ca3af;
+    }
+    .type-tab.active-expense { background: #fef2f2; color: #f56565; }
+    .type-tab.active-income { background: #f0fff4; color: #48bb78; }
+    .form-input {
+      width: 100%; padding: 10px 14px; border: 1.5px solid #e5e7eb; border-radius: 12px;
+      font-size: 14px; outline: none; transition: border-color 0.15s; background: #fff;
+    }
+    .form-input:focus { border-color: #4f6ef7; }
+    .form-input.readonly { background: #f9fafb; cursor: not-allowed; }
+    .btn-save {
+      width: 100%; padding: 12px; background: #4f6ef7; color: #fff;
+      border: none; border-radius: 12px; font-size: 14px; font-weight: 600;
+      cursor: pointer; transition: opacity 0.15s;
+    }
+    .btn-save:hover { opacity: 0.9; }
+
+    /* FIRE slider */
+    input[type=range].fire-slider {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 6px; border-radius: 3px;
+      background: #e5e7eb; outline: none; cursor: pointer;
+    }
+    input[type=range].fire-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #4f6ef7; border: 3px solid #fff;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.15); cursor: pointer;
+    }
+    input[type=range].fire-slider::-moz-range-thumb {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #4f6ef7; border: 3px solid #fff;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.15); cursor: pointer;
+    }
+    .fire-progress-track {
+      height: 10px; border-radius: 5px; background: #f3f4f6; position: relative; overflow: hidden;
+    }
+    .fire-progress-fill {
+      height: 100%; border-radius: 5px;
+      background: linear-gradient(90deg, #4f6ef7, #48bb78);
+      transition: width 0.4s ease;
+    }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen p-6">
+
+  <!-- 页面标题 -->
+  <div class="mb-6 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <a href="index.html" class="w-9 h-9 rounded-xl bg-white flex items-center justify-center hover:bg-gray-50 transition-colors" style="text-decoration:none">
+        <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+      </a>
+      <div>
+        <h1 class="text-2xl font-bold text-gray-800">财务仪表盘</h1>
+        <p class="text-sm text-gray-400 mt-1" id="subtitle"></p>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <button id="exportBtn" class="px-4 py-2 text-sm text-gray-500 bg-white rounded-xl border border-gray-100 hover:bg-gray-50">导出数据</button>
+      <button id="importBtn" class="px-4 py-2 text-sm text-gray-500 bg-white rounded-xl border border-gray-100 hover:bg-gray-50">导入数据</button>
+      <input type="file" id="importFile" accept=".json" style="display:none">
+      <button id="resetBtn" class="px-4 py-2 text-sm text-gray-500 bg-white rounded-xl border border-gray-100 hover:bg-gray-50">重置数据</button>
+      <button id="addBillBtn" class="px-4 py-2 text-sm text-white bg-primary rounded-xl hover:opacity-90">+ 记一笔</button>
+    </div>
+  </div>
+
+  <!-- 顶部 4 个数据卡片 -->
+  <div class="grid grid-cols-4 gap-5 mb-6">
+
+    <!-- 卡片1：本月日常预算 -->
+    <div class="card stat-card clickable p-5" id="cardBudget">
+      <div class="flex items-center justify-between mb-3">
+        <span class="text-sm text-gray-400">本月日常预算</span>
+        <div class="w-8 h-8 rounded-lg bg-green-50 flex items-center justify-center">
+          <svg class="w-4 h-4 text-success" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        </div>
+      </div>
+      <div class="text-2xl font-bold text-gray-800" id="budgetRemain">¥2,400.00</div>
+      <div class="progress-bar mt-3">
+        <div class="progress-fill" id="budgetProgressFill" style="width:0%;background:#48bb78"></div>
+      </div>
+      <div class="flex items-center justify-between mt-2 text-xs">
+        <span class="text-gray-400">总额 <b class="text-gray-600" id="budgetTotalLabel">¥3,000</b></span>
+        <span class="text-gray-300">点击修改</span>
+      </div>
+    </div>
+
+    <!-- 卡片2：机动缓冲金 -->
+    <div class="card stat-card clickable p-5" id="cardBuffer">
+      <div class="flex items-center justify-between mb-3">
+        <span class="text-sm text-gray-400">机动缓冲金</span>
+        <div class="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center">
+          <svg class="w-4 h-4 text-warning" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+        </div>
+      </div>
+      <div class="text-2xl font-bold text-gray-800" id="bufferAmount">¥2,000.00</div>
+      <div class="flex items-center justify-between mt-2 text-xs">
+        <span class="text-warning font-medium">低频大额消费专用</span>
+        <span class="text-gray-300">点击修改</span>
+      </div>
+    </div>
+
+    <!-- 卡片3：当前总存款（核心卡片） -->
+    <div class="card stat-card clickable p-5" id="cardSavings" style="border:2px solid rgba(79,110,247,0.15)">
+      <div class="flex items-center justify-between mb-3">
+        <span class="text-sm text-gray-400">当前总存款</span>
+        <div class="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center">
+          <svg class="w-4 h-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+        </div>
+      </div>
+      <div class="text-2xl font-bold text-gray-800" id="totalSavings">¥0</div>
+      <div class="flex items-center justify-between mt-2 text-xs">
+        <span class="text-primary font-medium" id="savingsHint">点击录入初始资金</span>
+        <span class="text-gray-300" id="savingsSubHint"></span>
+      </div>
+    </div>
+
+    <!-- 卡片4：当月总支出 -->
+    <div class="card stat-card p-5">
+      <div class="flex items-center justify-between mb-3">
+        <span class="text-sm text-gray-400">当月总支出</span>
+        <div class="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center">
+          <svg class="w-4 h-4 text-danger" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg>
+        </div>
+      </div>
+      <div class="text-2xl font-bold text-gray-800" id="monthlyExpense">¥0.00</div>
+      <div class="flex items-center mt-2 text-xs">
+        <span class="text-danger font-medium" id="expenseCountText">0笔支出</span>
+        <span class="text-gray-300 mx-1">·</span>
+        <span class="text-gray-400">本月累计</span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 周期预算 -->
+  <div class="card p-6 mb-6">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-400 to-red-400 flex items-center justify-center">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+      </div>
+      <div class="flex-1">
+        <h3 class="text-base font-bold text-gray-800">我的预算</h3>
+        <p class="text-xs text-gray-400 mt-0.5" id="cycleDateLabel"></p>
+      </div>
+      <button id="editBudgetBtn" class="px-4 py-2 text-sm text-primary font-medium bg-blue-50 rounded-xl hover:bg-blue-100 transition-colors">编辑预算</button>
+    </div>
+    <div id="cycleBudgetContent"></div>
+    <div id="cycleBudgetEmpty" class="text-sm text-gray-300 text-center py-6 hidden">暂无预算分类</div>
+  </div>
+
+  <!-- FIRE 35岁退休测算沙盘 -->
+  <div class="card p-6 mb-6">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-primary to-green-400 flex items-center justify-center">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z"/></svg>
+      </div>
+      <div>
+        <h3 class="text-base font-bold text-gray-800">FIRE 35岁退休测算沙盘</h3>
+        <p class="text-xs text-gray-400 mt-0.5">调整参数实时测算你的财务自由进度</p>
+      </div>
+    </div>
+
+    <!-- 三列参数 + 右侧结果 -->
+    <div class="grid grid-cols-12 gap-6">
+      <!-- 左侧：参数 -->
+      <div class="col-span-7 space-y-5">
+        <!-- 月收入（可点击编辑） -->
+        <div class="flex items-center justify-between pb-3 border-b border-gray-50">
+          <div>
+            <span class="text-sm text-gray-600 font-medium">月收入</span>
+            <span class="text-[10px] text-gray-300 ml-1">点击修改</span>
+          </div>
+          <span class="text-sm font-bold text-success cursor-pointer hover:opacity-80" id="fireIncomeLabel" title="点击修改月收入">¥0</span>
+        </div>
+        <!-- 月结余 -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-sm text-gray-600 font-medium">月结余（收入 - 支出）</label>
+            <span class="text-sm font-bold text-primary" id="fireSaveLabel">¥0</span>
+          </div>
+          <input type="range" id="fireSaveSlider" class="fire-slider" min="0" max="50000" step="100" value="0">
+          <div class="flex justify-between text-[10px] text-gray-300 mt-1"><span>¥0</span><span>¥50,000</span></div>
+        </div>
+        <!-- 年化收益率 -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-sm text-gray-600 font-medium">预期年化收益率</label>
+            <span class="text-sm font-bold text-primary" id="fireRateLabel">1.16%</span>
+          </div>
+          <input type="range" id="fireRateSlider" class="fire-slider" min="0" max="15" step="0.01" value="1.16">
+          <div class="flex justify-between text-[10px] text-gray-300 mt-1"><span>0%</span><span>15%</span></div>
+        </div>
+        <!-- 退休月消费 -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-sm text-gray-600 font-medium">退休后期望月消费</label>
+            <span class="text-sm font-bold text-primary" id="fireSpendLabel">¥7,000</span>
+          </div>
+          <input type="range" id="fireSpendSlider" class="fire-slider" min="1000" max="30000" step="500" value="7000">
+          <div class="flex justify-between text-[10px] text-gray-300 mt-1"><span>¥1,000</span><span>¥30,000</span></div>
+        </div>
+      </div>
+
+      <!-- 右侧：结果展示 -->
+      <div class="col-span-5 flex flex-col justify-center">
+        <!-- FIRE 目标金额 -->
+        <div class="bg-gradient-to-br from-blue-50 to-green-50 rounded-2xl p-5 mb-4">
+          <div class="text-xs text-gray-400 mb-1">FIRE 目标总金额（4% 法则）</div>
+          <div class="text-3xl font-bold text-gray-800" id="fireTarget">¥0</div>
+          <div class="text-[10px] text-gray-300 mt-1">= 期望月消费 × 12 ÷ 4%</div>
+        </div>
+        <!-- 距离退休 -->
+        <div class="text-center mb-4">
+          <div class="text-xs text-gray-400 mb-1">距离退休还有</div>
+          <div class="inline-flex items-baseline gap-1">
+            <span class="text-5xl font-black text-primary" id="fireYears">--</span>
+            <span class="text-lg font-bold text-gray-400">年</span>
+          </div>
+          <div class="text-xs text-gray-400 mt-1" id="fireAgeHint"></div>
+        </div>
+        <!-- 进度条 -->
+        <div>
+          <div class="flex justify-between text-[10px] text-gray-400 mb-1">
+            <span>当前净资产 <b id="fireProgressCur" class="text-gray-600">¥0</b></span>
+            <span>目标 <b id="fireProgressGoal" class="text-gray-600">¥0</b></span>
+          </div>
+          <div class="fire-progress-track">
+            <div class="fire-progress-fill" id="fireProgressFill" style="width:0%"></div>
+          </div>
+          <div class="text-[10px] text-gray-400 mt-1 text-right" id="fireProgressPct">0%</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 存款里程碑 -->
+  <div class="card p-6 mb-6">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-yellow-400 to-orange-400 flex items-center justify-center">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+      </div>
+      <div>
+        <h3 class="text-base font-bold text-gray-800">存款里程碑</h3>
+        <p class="text-xs text-gray-400 mt-0.5">基于当前月结余和收益率，预测达成各目标的时间</p>
+      </div>
+    </div>
+    <div class="grid grid-cols-7 gap-4" id="milestoneGrid"></div>
+  </div>
+
+  <!-- 主体三列布局 -->
+  <div class="grid grid-cols-12 gap-5">
+
+    <div class="col-span-4 flex flex-col gap-5">
+      <div class="card p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-sm font-semibold text-gray-700">支出统计</h3>
+          <span class="text-xs text-gray-400">近6个月</span>
+        </div>
+        <div id="barChart" style="height: 220px;"></div>
+      </div>
+      <div class="card p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-sm font-semibold text-gray-700">净资产趋势</h3>
+          <span class="text-xs text-gray-400">近6个月</span>
+        </div>
+        <div id="lineChart" style="height: 220px;"></div>
+      </div>
+    </div>
+
+    <div class="col-span-4 flex flex-col gap-5">
+      <div class="card p-5">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-sm font-semibold text-gray-700">支出分类详情</h3>
+          <span class="text-xs text-gray-400">本月</span>
+        </div>
+        <div id="pieChart" style="height: 240px;"></div>
+      </div>
+      <div class="card p-5">
+        <h3 class="text-sm font-semibold text-gray-700 mb-4">分类明细</h3>
+        <div class="space-y-3" id="categoryList"></div>
+      </div>
+    </div>
+
+    <div class="col-span-4">
+      <div class="card p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-sm font-semibold text-gray-700" id="calendarTitle"></h3>
+          <div class="flex gap-1">
+            <button id="prevMonth" class="w-7 h-7 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <button id="nextMonth" class="w-7 h-7 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="grid grid-cols-7 text-center mb-1">
+          <div class="text-xs text-gray-300 font-medium py-1">一</div>
+          <div class="text-xs text-gray-300 font-medium py-1">二</div>
+          <div class="text-xs text-gray-300 font-medium py-1">三</div>
+          <div class="text-xs text-gray-300 font-medium py-1">四</div>
+          <div class="text-xs text-gray-300 font-medium py-1">五</div>
+          <div class="text-xs text-gray-300 font-medium py-1">六</div>
+          <div class="text-xs text-gray-300 font-medium py-1">日</div>
+        </div>
+        <div class="grid grid-cols-7 gap-1" id="calendarGrid"></div>
+        <div class="mt-4 pt-3 border-t border-gray-50" id="dayDetail"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 记账弹窗 -->
+  <div id="billModal" class="modal-mask">
+    <div class="modal-box">
+      <div class="flex items-center justify-between mb-5">
+        <h3 class="text-lg font-bold text-gray-800">记一笔</h3>
+        <button id="closeModal" class="w-8 h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="flex gap-2 mb-5 bg-gray-50 p-1 rounded-xl">
+        <div class="type-tab active-expense" id="tabExpense">支出</div>
+        <div class="type-tab" id="tabIncome">收入</div>
+      </div>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">金额</label>
+          <input type="number" id="billAmount" class="form-input" placeholder="请输入金额" min="0" step="0.01">
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">分类</label>
+          <select id="billCategory" class="form-input"></select>
+        </div>
+        <div id="subCategoryWrap" style="display:none">
+          <label class="block text-xs text-gray-400 mb-1.5">子分类</label>
+          <select id="billSubCategory" class="form-input"></select>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">日期（跟随日历选中）</label>
+          <input type="text" id="billDate" class="form-input readonly" readonly>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">备注</label>
+          <input type="text" id="billNote" class="form-input" placeholder="可选，如：午餐、打车">
+        </div>
+      </div>
+      <button id="saveBill" class="btn-save mt-6">保存</button>
+    </div>
+  </div>
+
+  <!-- 通用数值编辑弹窗（卡片1/2/3 共用） -->
+  <div id="valueModal" class="modal-mask">
+    <div class="modal-box" style="width:380px">
+      <div class="flex items-center justify-between mb-5">
+        <h3 class="text-lg font-bold text-gray-800" id="valueModalTitle">编辑</h3>
+        <button id="closeValueModal" class="w-8 h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5" id="valueModalLabel">金额（元）</label>
+          <input type="number" id="valueModalInput" class="form-input" placeholder="请输入金额" min="0" step="0.01">
+        </div>
+        <p class="text-xs text-gray-400" id="valueModalHint"></p>
+      </div>
+      <button id="saveValueBtn" class="btn-save mt-5">确认</button>
+    </div>
+  </div>
+
+  <!-- 预算编辑弹窗 -->
+  <div id="budgetModal" class="modal-mask">
+    <div class="modal-box" style="width:520px;max-height:80vh;overflow-y:auto">
+      <div class="flex items-center justify-between mb-5">
+        <h3 class="text-lg font-bold text-gray-800">编辑周期预算</h3>
+        <button id="closeBudgetModal" class="w-8 h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">周期起始日（几号开始新周期）</label>
+          <input type="number" id="budgetCycleDay" class="form-input" value="21" min="1" max="28">
+        </div>
+        <div id="budgetCatEditors"></div>
+      </div>
+      <button id="saveBudgetBtn" class="btn-save mt-5">保存预算</button>
+    </div>
+  </div>
+
+<script>
+(function() {
+  'use strict';
+
+  // ==================== 配置常量 ====================
+  var STORAGE_KEY = 'money_bills';
+  var LS_DAILY_BUDGET = 'money_daily_budget';
+  var LS_BUFFER_FUND = 'money_buffer_fund';
+  var LS_INITIAL_SAVINGS = 'money_initial_savings';
+  var LS_MONTHLY_INCOME = 'money_monthly_income';
+  var LS_TODOS = 'money_todos';
+  var LS_BUDGET_TEMPLATE = 'money_budget_template';
+
+  var EXPENSE_CATS = [
+    { name: '吃吃喝喝', color: '#f56565', icon: '🍜' },
+    { name: '交通出行', color: '#4f6ef7', icon: '🚗' },
+    { name: '居家生活', color: '#48bb78', icon: '🏠' },
+    { name: '购物消费', color: '#9f7aea', icon: '🛍' },
+    { name: '娱乐休闲', color: '#38b2ac', icon: '🎮' },
+    { name: '其他支出', color: '#a0aec0', icon: '📦' },
+  ];
+
+  var INCOME_CATS = [
+    { name: '工资', color: '#48bb78', icon: '💰' },
+    { name: '兼职', color: '#4f6ef7', icon: '💼' },
+    { name: '投资', color: '#ed8936', icon: '📈' },
+    { name: '其他收入', color: '#9f7aea', icon: '🎁' },
+  ];
+
+  var MONTH_CN = ['','一月','二月','三月','四月','五月','六月','七月','八月','九月','十月','十一月','十二月'];
+  var ALL_CATS = EXPENSE_CATS.concat(INCOME_CATS);
+
+  // ==================== 全局状态 ====================
+  var now = new Date();
+  var viewYear = now.getFullYear();
+  var viewMonth = now.getMonth() + 1;
+  var selectedDate = fmtDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  var modalType = 'expense';
+  var editingBillId = null;
+  var barChart, lineChart, pieChart;
+  var currentValueTarget = null;
+  var cloudReady = false;
+
+  // ==================== 云端同步 ====================
+  function cloudSync() {
+    if (!cloudReady) return;
+    var data = {
+      bills: loadBills(),
+      dailyBudget: getDailyBudget(),
+      bufferFund: getBufferFund(),
+      initialSavings: getInitialSavings(),
+      monthlyIncome: getMonthlyIncome(),
+      todos: loadTodos(),
+      budgetTemplate: loadBudgetTemplate(),
+    };
+    fetch('/api/data', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }).catch(function() {});
+  }
+
+  function loadFromCloud(callback) {
+    fetch('/api/data')
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data && (data.bills || data.dailyBudget || data.bufferFund || data.initialSavings)) {
+          var localBills = loadBills();
+          var cloudBills = data.bills || [];
+          var localCount = localBills.length;
+          var cloudCount = cloudBills.length;
+          if (cloudCount > localCount) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(cloudBills));
+          }
+          if (data.dailyBudget != null) localStorage.setItem(LS_DAILY_BUDGET, String(data.dailyBudget));
+          if (data.bufferFund != null) localStorage.setItem(LS_BUFFER_FUND, String(data.bufferFund));
+          if (data.initialSavings != null) localStorage.setItem(LS_INITIAL_SAVINGS, String(data.initialSavings));
+          if (data.monthlyIncome != null) localStorage.setItem(LS_MONTHLY_INCOME, String(data.monthlyIncome));
+          if (data.todos && data.todos.length > loadTodos().length) {
+            localStorage.setItem(LS_TODOS, JSON.stringify(data.todos));
+          }
+          if (data.budgetTemplate && data.budgetTemplate.cycleStartDay) {
+            localStorage.setItem(LS_BUDGET_TEMPLATE, JSON.stringify(data.budgetTemplate));
+          }
+        }
+        cloudReady = true;
+        if (callback) callback();
+      })
+      .catch(function() {
+        cloudReady = true;
+        if (callback) callback();
+      });
+  }
+
+  // ==================== 工具函数 ====================
+  function fmtDate(y, m, d) {
+    return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  }
+
+  function fmtMoney(n) {
+    return '¥' + n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function shortNum(n) {
+    if (n >= 10000) return (n / 10000).toFixed(0) + 'w';
+    if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
+    return String(Math.round(n));
+  }
+
+  function daysIn(y, m) { return new Date(y, m, 0).getDate(); }
+
+  function weekOffset(y, m) {
+    var d = new Date(y, m - 1, 1).getDay();
+    return d === 0 ? 6 : d - 1;
+  }
+
+  function toYM(y, m) { return y * 100 + m; }
+
+  // ==================== 周期预算数据层 ====================
+  function loadBudgetTemplate() {
+    try {
+      var t = JSON.parse(localStorage.getItem(LS_BUDGET_TEMPLATE));
+      if (t && typeof t.cycleStartDay === 'number') return t;
+    } catch (e) {}
+    return {
+      cycleStartDay: 21,
+      categories: [
+        { name: '吃吃喝喝', subs: [{ name: '餐饮', dailyBudget: 50 }] },
+        { name: '购物消费', subs: [{ name: '购物', dailyBudget: 50 }] },
+      ]
+    };
+  }
+  function saveBudgetTemplate(t) {
+    localStorage.setItem(LS_BUDGET_TEMPLATE, JSON.stringify(t));
+  }
+
+  function getCurrentCycle() {
+    var t = loadBudgetTemplate();
+    var startDay = t.cycleStartDay || 21;
+    var d = new Date();
+    var y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
+    var sy, sm, ey, em;
+    if (day >= startDay) {
+      sy = y; sm = m;
+      em = m + 1; ey = y;
+      if (em > 12) { em = 1; ey = y + 1; }
+    } else {
+      sm = m - 1; sy = y;
+      if (sm < 1) { sm = 12; sy = y - 1; }
+      ey = y; em = m;
+    }
+    var endDay = startDay - 1;
+    if (endDay === 0) { endDay = daysIn(sm === 12 ? sy : sy, sm === 12 ? 1 : sm); }
+    return {
+      start: fmtDate(sy, sm, startDay),
+      end: fmtDate(ey, em, endDay),
+      days: daysIn(ey, em) - startDay + 1 + (endDay)
+    };
+  }
+
+  function getBillsForCycle() {
+    var cycle = getCurrentCycle();
+    return loadBills().filter(function(b) {
+      return b.type === 'expense' && b.date >= cycle.start && b.date <= cycle.end;
+    });
+  }
+
+  function getCycleDays() {
+    var cycle = getCurrentCycle();
+    var s = cycle.start.split('-').map(Number);
+    var e = cycle.end.split('-').map(Number);
+    var d1 = new Date(s[0], s[1] - 1, s[2]);
+    var d2 = new Date(e[0], e[1] - 1, e[2]);
+    return Math.round((d2 - d1) / 86400000) + 1;
+  }
+
+  function getCategorySubs(catName) {
+    var t = loadBudgetTemplate();
+    for (var i = 0; i < t.categories.length; i++) {
+      if (t.categories[i].name === catName) return t.categories[i].subs || [];
+    }
+    return [];
+  }
+
+  // ==================== 数据层 ====================
+  function loadBills() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+    catch (e) { return []; }
+  }
+
+  function saveBills(bills) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(bills));
+  }
+
+  function addBill(bill) {
+    var bills = loadBills();
+    bills.push(bill);
+    saveBills(bills);
+  }
+
+  function deleteBill(id) {
+    saveBills(loadBills().filter(function(b) { return b.id !== id; }));
+  }
+
+  // 获取指定月份的账单
+  function getBillsForMonth(y, m) {
+    var prefix = y + '-' + String(m).padStart(2, '0');
+    return loadBills().filter(function(b) { return b.date.startsWith(prefix); });
+  }
+
+  function sumAll(bills) {
+    return bills.reduce(function(s, b) { return s + b.amount; }, 0);
+  }
+
+  function groupCat(bills) {
+    var m = {};
+    bills.forEach(function(b) { m[b.category] = (m[b.category] || 0) + b.amount; });
+    return m;
+  }
+
+  function groupDay(bills) {
+    var m = {};
+    bills.forEach(function(b) {
+      if (!m[b.date]) m[b.date] = { income: 0, expense: 0 };
+      if (b.type === 'income') m[b.date].income += b.amount;
+      else m[b.date].expense += b.amount;
+    });
+    return m;
+  }
+
+  // ==================== 三水桶：LocalStorage 读写 ====================
+  function getDailyBudget() {
+    return parseFloat(localStorage.getItem(LS_DAILY_BUDGET)) || 3000;
+  }
+  function setDailyBudget(v) {
+    localStorage.setItem(LS_DAILY_BUDGET, String(v));
+  }
+  function getBufferFund() {
+    return parseFloat(localStorage.getItem(LS_BUFFER_FUND)) || 2000;
+  }
+  function setBufferFund(v) {
+    localStorage.setItem(LS_BUFFER_FUND, String(v));
+  }
+  function getInitialSavings() {
+    return parseFloat(localStorage.getItem(LS_INITIAL_SAVINGS)) || 0;
+  }
+  function setInitialSavings(v) {
+    localStorage.setItem(LS_INITIAL_SAVINGS, String(v));
+  }
+  function getMonthlyIncome() {
+    return parseFloat(localStorage.getItem(LS_MONTHLY_INCOME)) || 0;
+  }
+  function setMonthlyIncome(v) {
+    localStorage.setItem(LS_MONTHLY_INCOME, String(v));
+  }
+
+  // 当前总存款 = 初始资金 + 历史总收入 - 历史总支出
+  function getTotalSavings() {
+    var initial = getInitialSavings();
+    var all = loadBills();
+    return initial
+      + sumAll(all.filter(function(b) { return b.type === 'income'; }))
+      - sumAll(all.filter(function(b) { return b.type === 'expense'; }));
+  }
+
+  // 获取以当前视图为中心的前 N 个月
+  function getRecentMonths(n) {
+    var result = [];
+    for (var i = n - 1; i >= 0; i--) {
+      var ty = viewYear, tm = viewMonth - i;
+      while (tm < 1) { tm += 12; ty--; }
+      while (tm > 12) { tm -= 12; ty++; }
+      result.push({ year: ty, month: tm, label: MONTH_CN[tm] });
+    }
+    return result;
+  }
+
+  // ==================== 图表：初始化骨架 ====================
+  function initBarChart() {
+    barChart = echarts.init(document.getElementById('barChart'));
+    barChart.setOption({
+      tooltip: {
+        trigger: 'axis', backgroundColor: '#fff', borderColor: '#eee',
+        textStyle: { color: '#333', fontSize: 12 },
+        formatter: function(params) {
+          var p = params[0];
+          return p.name + '<br/>支出：<b>¥' + p.value.toLocaleString() + '</b>';
+        }
+      },
+      grid: { left: 45, right: 10, top: 10, bottom: 25 },
+      xAxis: {
+        type: 'category', data: [],
+        axisLine: { lineStyle: { color: '#e5e7eb' } },
+        axisTick: { show: false },
+        axisLabel: { color: '#9ca3af', fontSize: 11 },
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: '#f3f4f6', type: 'dashed' } },
+        axisLabel: {
+          color: '#9ca3af', fontSize: 10,
+          formatter: function(v) { return v >= 10000 ? (v/10000)+'w' : v >= 1000 ? (v/1000)+'k' : v; }
+        },
+      },
+      series: [{
+        type: 'bar', data: [], barWidth: 20,
+        itemStyle: {
+          borderRadius: [6,6,0,0],
+          color: new echarts.graphic.LinearGradient(0,0,0,1,[
+            { offset: 0, color: '#6c8cff' },
+            { offset: 1, color: '#4f6ef7' }
+          ]),
+        },
+      }],
+    });
+  }
+
+  function initLineChart() {
+    lineChart = echarts.init(document.getElementById('lineChart'));
+    lineChart.setOption({
+      tooltip: {
+        trigger: 'axis', backgroundColor: '#fff', borderColor: '#eee',
+        textStyle: { color: '#333', fontSize: 12 },
+        formatter: function(params) {
+          var p = params[0];
+          return p.name + '<br/>净资产：<b>¥' + p.value.toLocaleString() + '</b>';
+        }
+      },
+      grid: { left: 55, right: 10, top: 10, bottom: 25 },
+      xAxis: {
+        type: 'category', data: [], boundaryGap: false,
+        axisLine: { lineStyle: { color: '#e5e7eb' } },
+        axisTick: { show: false },
+        axisLabel: { color: '#9ca3af', fontSize: 11 },
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: '#f3f4f6', type: 'dashed' } },
+        axisLabel: {
+          color: '#9ca3af', fontSize: 10,
+          formatter: function(v) { return (v/10000).toFixed(1) + 'w'; }
+        },
+      },
+      series: [{
+        type: 'line', data: [], smooth: true,
+        symbol: 'circle', symbolSize: 6,
+        lineStyle: { color: '#48bb78', width: 2.5 },
+        itemStyle: { color: '#48bb78', borderColor: '#fff', borderWidth: 2 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0,0,0,1,[
+            { offset: 0, color: 'rgba(72,187,120,0.2)' },
+            { offset: 1, color: 'rgba(72,187,120,0.01)' }
+          ]),
+        },
+      }],
+    });
+  }
+
+  function initPieChart() {
+    pieChart = echarts.init(document.getElementById('pieChart'));
+  }
+
+  // ==================== 图表：动态更新 ====================
+
+  function updateBarChart() {
+    var months = getRecentMonths(6);
+    var labels = months.map(function(m) { return m.label; });
+    var data = months.map(function(m) {
+      var bills = getBillsForMonth(m.year, m.month);
+      return Math.round(sumAll(bills.filter(function(b) { return b.type === 'expense'; })) * 100) / 100;
+    });
+
+    barChart.setOption({
+      xAxis: { data: labels },
+      series: [{ data: data }],
+    });
+  }
+
+  function updateLineChart() {
+    var months = getRecentMonths(6);
+    var labels = months.map(function(m) { return m.label; });
+    var allBills = loadBills();
+    var initial = getInitialSavings();
+
+    var data = months.map(function(m) {
+      var cutoff = toYM(m.year, m.month);
+      var net = initial;
+      for (var i = 0; i < allBills.length; i++) {
+        var b = allBills[i];
+        var p = b.date.split('-');
+        var bym = toYM(parseInt(p[0]), parseInt(p[1]));
+        if (bym <= cutoff) {
+          net += b.type === 'income' ? b.amount : -b.amount;
+        }
+      }
+      return Math.round(net * 100) / 100;
+    });
+
+    var maxVal = Math.max.apply(null, data);
+    var useWan = maxVal >= 10000;
+
+    lineChart.setOption({
+      xAxis: { data: labels },
+      yAxis: {
+        axisLabel: {
+          color: '#9ca3af', fontSize: 10,
+          formatter: useWan
+            ? function(v) { return (v/10000).toFixed(1) + 'w'; }
+            : function(v) { return v >= 1000 ? (v/1000).toFixed(0) + 'k' : v; }
+        }
+      },
+      series: [{ data: data }],
+    });
+  }
+
+  function updatePieChart(expenses) {
+    var catG = groupCat(expenses);
+    var total = sumAll(expenses);
+
+    var entries = EXPENSE_CATS.map(function(c) {
+      return { name: c.name, value: catG[c.name] || 0, color: c.color };
+    }).filter(function(d) { return d.value > 0; })
+      .sort(function(a, b) { return b.value - a.value; });
+
+    var seriesData = entries.map(function(d) {
+      return { value: d.value, name: d.name, itemStyle: { color: d.color } };
+    });
+
+    pieChart.setOption({
+      tooltip: {
+        trigger: 'item', backgroundColor: '#fff', borderColor: '#eee',
+        textStyle: { color: '#333', fontSize: 12 },
+        formatter: function(p) { return p.name + ': ¥' + p.value.toLocaleString() + ' (' + p.percent + '%)'; }
+      },
+      graphic: {
+        elements: [{
+          type: 'group', left: 'center', top: 'middle',
+          children: [
+            { type: 'text', style: { text: '总支出', fill: '#9ca3af', fontSize: 12 }, left: 'center', top: -12 },
+            { type: 'text', style: { text: fmtMoney(total), fill: '#1f2937', fontSize: 16, fontWeight: 'bold' }, left: 'center', top: 8 },
+          ],
+        }],
+      },
+      series: [{
+        type: 'pie', radius: ['52%','72%'], center: ['50%','50%'],
+        avoidLabelOverlap: false,
+        itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+        label: { show: false },
+        emphasis: { scaleSize: 6 },
+        data: seriesData.length > 0 ? seriesData : [{ value: 1, name: '暂无数据', itemStyle: { color: '#f3f4f6' } }],
+      }],
+    }, true);
+  }
+
+  // ==================== FIRE 测算 ====================
+  var CURRENT_AGE = 23;
+  var fireSaveSlider = document.getElementById('fireSaveSlider');
+  var fireRateSlider = document.getElementById('fireRateSlider');
+  var fireSpendSlider = document.getElementById('fireSpendSlider');
+
+  function getNetAssets() {
+    return getTotalSavings();
+  }
+
+  function getMonthlySurplus() {
+    var bills = getBillsForMonth(viewYear, viewMonth);
+    var inc = sumAll(bills.filter(function(b) { return b.type === 'income'; }));
+    var exp = sumAll(bills.filter(function(b) { return b.type === 'expense'; }));
+    return inc - exp;
+  }
+
+  function updateFIRE() {
+    var monthlySave = parseFloat(fireSaveSlider.value);
+    var annualRate  = parseFloat(fireRateSlider.value) / 100;
+    var retireSpend = parseFloat(fireSpendSlider.value);
+
+    document.getElementById('fireSaveLabel').textContent  = fmtMoney(monthlySave);
+    document.getElementById('fireRateLabel').textContent   = (annualRate * 100).toFixed(1) + '%';
+    document.getElementById('fireSpendLabel').textContent  = fmtMoney(retireSpend);
+
+    var fireTarget = retireSpend * 12 / 0.04;
+    document.getElementById('fireTarget').textContent = fmtMoney(fireTarget);
+
+    var net = getNetAssets();
+    var pct = fireTarget > 0 ? Math.min((net / fireTarget) * 100, 100) : 0;
+    document.getElementById('fireProgressCur').textContent  = fmtMoney(Math.max(0, net));
+    document.getElementById('fireProgressGoal').textContent = fmtMoney(fireTarget);
+    document.getElementById('fireProgressFill').style.width = pct.toFixed(1) + '%';
+    document.getElementById('fireProgressPct').textContent  = pct.toFixed(1) + '%';
+
+    var yearsEl = document.getElementById('fireYears');
+    var ageEl   = document.getElementById('fireAgeHint');
+
+    if (monthlySave <= 0 && net <= 0) {
+      yearsEl.textContent = '--';
+      ageEl.textContent = '月结余为 0，无法退休';
+      return;
+    }
+
+    if (net >= fireTarget) {
+      yearsEl.textContent = '0';
+      yearsEl.style.color = '#48bb78';
+      ageEl.textContent = '已达成目标，随时可以退休！';
+      return;
+    }
+    yearsEl.style.color = '#4f6ef7';
+
+    var r = annualRate / 12;
+    var N;
+
+    if (r < 0.0001) {
+      var gap = fireTarget - net;
+      if (monthlySave <= 0) {
+        yearsEl.textContent = '--';
+        ageEl.textContent = '月结余为 0，无法退休';
+        return;
+      }
+      N = gap / monthlySave;
+    } else {
+      var denom = net + monthlySave / r;
+      if (denom <= 0) {
+        yearsEl.textContent = '--';
+        ageEl.textContent = '当前净资产不足以支撑复利增长';
+        return;
+      }
+      var numer = fireTarget + monthlySave / r;
+      if (numer <= denom) {
+        yearsEl.textContent = '0';
+        yearsEl.style.color = '#48bb78';
+        ageEl.textContent = '已达成目标！';
+        return;
+      }
+      N = Math.log(numer / denom) / Math.log(1 + r);
+    }
+
+    var years = N / 12;
+    yearsEl.textContent = years < 1 ? '<1' : Math.ceil(years).toString();
+    ageEl.textContent = '按当前进度，预计 ' + (CURRENT_AGE + Math.ceil(years)) + ' 岁达成';
+    renderMilestones();
+  }
+
+  // ==================== 存款里程碑 ====================
+  var MILESTONES = [100000, 200000, 300000, 400000, 500000, 750000, 1000000];
+
+  function fmtWan(n) {
+    return n >= 10000 ? (n / 10000) + '万' : n.toLocaleString();
+  }
+
+  function renderMilestones() {
+    var grid = document.getElementById('milestoneGrid');
+    grid.innerHTML = '';
+    var net = getNetAssets();
+    var monthlySave = parseFloat(fireSaveSlider.value);
+    var annualRate = parseFloat(fireRateSlider.value) / 100;
+    var r = annualRate / 12;
+    var today = new Date();
+
+    MILESTONES.forEach(function(target) {
+      var pct = target > 0 ? Math.min((net / target) * 100, 100) : 0;
+      var reached = net >= target;
+
+      var monthsNeeded;
+      if (reached) {
+        monthsNeeded = 0;
+      } else if (monthlySave <= 0 && r < 0.0001) {
+        monthsNeeded = -1;
+      } else {
+        if (r < 0.0001) {
+          monthsNeeded = monthlySave > 0 ? (target - net) / monthlySave : -1;
+        } else {
+          var denom = net + monthlySave / r;
+          if (denom <= 0) { monthsNeeded = -1; }
+          else {
+            var numer = target + monthlySave / r;
+            if (numer <= denom) { monthsNeeded = 0; }
+            else { monthsNeeded = Math.log(numer / denom) / Math.log(1 + r); }
+          }
+        }
+      }
+
+      var dateStr;
+      if (reached) {
+        dateStr = '已达成 ✓';
+      } else if (monthsNeeded < 0) {
+        dateStr = '无法达成';
+      } else {
+        var d = new Date(today.getFullYear(), today.getMonth() + Math.ceil(monthsNeeded), 1);
+        dateStr = d.getFullYear() + '年' + (d.getMonth() + 1) + '月';
+      }
+
+      var barColor = reached ? '#48bb78' : pct > 60 ? '#4f6ef7' : pct > 30 ? '#ed8936' : '#e5e7eb';
+
+      var el = document.createElement('div');
+      el.className = 'rounded-2xl p-4 text-center ' + (reached ? 'bg-green-50 border border-green-100' : 'bg-gray-50');
+      el.innerHTML =
+        '<div class="text-lg font-black ' + (reached ? 'text-success' : 'text-gray-800') + '">' + fmtWan(target) + '</div>' +
+        '<div class="progress-bar mt-3 mb-2" style="height:4px"><div class="progress-fill" style="width:' + Math.min(pct, 100) + '%;background:' + barColor + '"></div></div>' +
+        '<div class="text-[11px] ' + (reached ? 'text-success font-medium' : 'text-gray-400') + '">' + dateStr + '</div>' +
+        '<div class="text-[10px] text-gray-300 mt-0.5">' + pct.toFixed(1) + '%</div>';
+      grid.appendChild(el);
+    });
+  }
+
+  function initFIRESliders() {
+    fireSaveSlider.addEventListener('input', updateFIRE);
+    fireRateSlider.addEventListener('input', updateFIRE);
+    fireSpendSlider.addEventListener('input', updateFIRE);
+    syncFIREFromData();
+  }
+
+  function syncFIREFromData() {
+    var income = getMonthlyIncome();
+    var surplus = income - getDailyBudget() - getBufferFund();
+    fireSaveSlider.value = Math.max(0, surplus);
+    fireRateSlider.value = 1.16;
+    fireSpendSlider.value = 7000;
+    document.getElementById('fireIncomeLabel').textContent = fmtMoney(income);
+    updateFIRE();
+  }
+
+  // ==================== 顶部 4 卡片渲染 ====================
+  function renderCards(expenses) {
+    var totalExp = sumAll(expenses);
+
+    // --- 卡片1：本月日常预算 ---
+    var budget = getDailyBudget();
+    var remain = budget - totalExp;
+    var usage = budget > 0 ? Math.round((totalExp / budget) * 100) : 0;
+    var clamped = Math.min(usage, 100);
+
+    document.getElementById('budgetRemain').textContent = fmtMoney(Math.max(0, remain));
+    document.getElementById('budgetTotalLabel').textContent = fmtMoney(budget);
+    var fill = document.getElementById('budgetProgressFill');
+    fill.style.width = clamped + '%';
+    fill.style.background = usage > 80 ? '#f56565' : usage > 50 ? '#ed8936' : '#48bb78';
+
+    // --- 卡片2：机动缓冲金 ---
+    document.getElementById('bufferAmount').textContent = fmtMoney(getBufferFund());
+
+    // --- 卡片3：当前总存款 ---
+    var totalSav = getTotalSavings();
+    document.getElementById('totalSavings').textContent = fmtMoney(totalSav);
+    var initial = getInitialSavings();
+    if (initial > 0) {
+      document.getElementById('savingsHint').textContent = '含初始资金 ' + fmtMoney(initial);
+      document.getElementById('savingsSubHint').textContent = '点击修改';
+    } else {
+      document.getElementById('savingsHint').textContent = '点击录入初始资金';
+      document.getElementById('savingsSubHint').textContent = '';
+    }
+
+    // --- 卡片4：当月总支出 ---
+    document.getElementById('monthlyExpense').textContent = fmtMoney(totalExp);
+    document.getElementById('expenseCountText').textContent = expenses.length + '笔支出';
+  }
+
+  // ==================== 通用数值编辑弹窗 ====================
+  var valueModal = document.getElementById('valueModal');
+  var valueModalInput = document.getElementById('valueModalInput');
+
+  function openValueModal(title, label, hint, currentVal, target) {
+    document.getElementById('valueModalTitle').textContent = title;
+    document.getElementById('valueModalLabel').textContent = label;
+    document.getElementById('valueModalHint').textContent = hint;
+    valueModalInput.value = currentVal > 0 ? currentVal : '';
+    valueModalInput.style.borderColor = '';
+    currentValueTarget = target;
+    valueModal.classList.add('is-open');
+    setTimeout(function() { valueModalInput.focus(); valueModalInput.select(); }, 250);
+  }
+
+  function closeValueModal() {
+    valueModal.classList.remove('is-open');
+  }
+
+  document.getElementById('closeValueModal').addEventListener('click', closeValueModal);
+  valueModal.addEventListener('click', function(e) { if (e.target === valueModal) closeValueModal(); });
+
+  document.getElementById('saveValueBtn').addEventListener('click', function() {
+    var val = parseFloat(valueModalInput.value);
+    if (isNaN(val) || val < 0) {
+      valueModalInput.style.borderColor = '#f56565';
+      valueModalInput.focus();
+      return;
+    }
+    valueModalInput.style.borderColor = '';
+
+    if (currentValueTarget === 'budget') {
+      setDailyBudget(val);
+    } else if (currentValueTarget === 'buffer') {
+      setBufferFund(val);
+    } else if (currentValueTarget === 'savings') {
+      setInitialSavings(val);
+    } else if (currentValueTarget === 'income') {
+      setMonthlyIncome(val);
+    }
+
+    closeValueModal();
+    updateDashboard();
+  });
+
+  // Enter 键保存
+  valueModalInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') document.getElementById('saveValueBtn').click();
+  });
+
+  // 卡片点击事件
+  document.getElementById('cardBudget').addEventListener('click', function() {
+    openValueModal('修改日常预算', '每月日常预算总额（元）', '修改后立即生效，日常支出将自动从此预算中扣除。', getDailyBudget(), 'budget');
+  });
+
+  document.getElementById('cardBuffer').addEventListener('click', function() {
+    openValueModal('修改机动缓冲金', '机动缓冲金总额（元）', '用于低频大额消费的缓冲资金，可随时调整。', getBufferFund(), 'buffer');
+  });
+
+  document.getElementById('cardSavings').addEventListener('click', function() {
+    var initial = getInitialSavings();
+    openValueModal(
+      initial > 0 ? '修改初始资金' : '录入初始资金',
+      '当前已有资金（元）',
+      '录入你当前所有的存款金额，后续的收支会自动更新总存款。',
+      initial,
+      'savings'
+    );
+  });
+
+  document.getElementById('fireIncomeLabel').addEventListener('click', function() {
+    openValueModal('修改月收入', '每月总收入（元）', '录入你每月的税后总收入，用于自动计算月结余。', getMonthlyIncome(), 'income');
+  });
+
+  // ==================== 日历 ====================
+  function renderCalendar(bills) {
+    var grid = document.getElementById('calendarGrid');
+    grid.innerHTML = '';
+    var total = daysIn(viewYear, viewMonth);
+    var offset = weekOffset(viewYear, viewMonth);
+    var dayMap = groupDay(bills);
+    var todayStr = fmtDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
+
+    for (var i = 0; i < offset; i++) {
+      var empty = document.createElement('div');
+      empty.className = 'calendar-cell is-empty';
+      grid.appendChild(empty);
+    }
+
+    for (var d = 1; d <= total; d++) {
+      var ds = fmtDate(viewYear, viewMonth, d);
+      var isToday = ds === todayStr;
+      var isSel = ds === selectedDate;
+      var dd = dayMap[ds] || { income: 0, expense: 0 };
+
+      var el = document.createElement('div');
+      el.className = 'calendar-cell' + (isToday ? ' is-today' : '') + (isSel ? ' is-selected' : '');
+
+      var h = '<div class="day-num text-xs ' + (isSel ? '' : isToday ? 'font-bold text-primary' : 'text-gray-500') + ' mb-0.5">' + d + '</div>';
+      if (dd.income > 0) h += '<div class="day-income text-[10px] ' + (isSel ? '' : 'text-success') + ' leading-tight">+' + shortNum(dd.income) + '</div>';
+      if (dd.expense > 0) h += '<div class="day-expense text-[10px] ' + (isSel ? '' : 'text-danger') + ' leading-tight">-' + shortNum(dd.expense) + '</div>';
+      if (dd.income === 0 && dd.expense === 0) h += '<div class="text-[10px] text-transparent leading-tight">-</div>';
+
+      el.innerHTML = h;
+      (function(dateStr) {
+        el.addEventListener('click', function() { selectDate(dateStr); });
+      })(ds);
+      grid.appendChild(el);
+    }
+  }
+
+  // ==================== 分类明细列表 ====================
+  function renderCategoryList(expenses) {
+    var listEl = document.getElementById('categoryList');
+    listEl.innerHTML = '';
+    var totalExp = sumAll(expenses);
+
+    if (totalExp === 0) {
+      listEl.innerHTML = '<div class="text-center text-gray-300 text-sm py-4">暂无支出数据</div>';
+      return;
+    }
+
+    var catG = groupCat(expenses);
+
+    var sorted = EXPENSE_CATS
+      .map(function(c) { return { name: c.name, amount: catG[c.name] || 0, color: c.color, icon: c.icon }; })
+      .filter(function(c) { return c.amount > 0; })
+      .sort(function(a, b) { return b.amount - a.amount; });
+
+    sorted.forEach(function(cat) {
+      var pct = ((cat.amount / totalExp) * 100).toFixed(1);
+      var item = document.createElement('div');
+      item.className = 'flex items-center gap-3';
+      item.innerHTML =
+        '<span class="text-lg">' + cat.icon + '</span>' +
+        '<div class="flex-1 min-w-0">' +
+          '<div class="flex items-center justify-between mb-1">' +
+            '<span class="text-sm text-gray-700">' + cat.name + '</span>' +
+            '<span class="text-sm font-medium text-gray-800">' + fmtMoney(cat.amount) + '</span>' +
+          '</div>' +
+          '<div class="progress-bar">' +
+            '<div class="progress-fill" style="width:' + pct + '%;background:' + cat.color + '"></div>' +
+          '</div>' +
+        '</div>' +
+        '<span class="text-xs text-gray-400 w-10 text-right">' + pct + '%</span>';
+      listEl.appendChild(item);
+    });
+  }
+
+  // ==================== 选中日期的账单明细 ====================
+  function renderDayDetail() {
+    var box = document.getElementById('dayDetail');
+    var bills = loadBills().filter(function(b) { return b.date === selectedDate; });
+    var parts = selectedDate.split('-');
+    var label = parseInt(parts[1]) + '月' + parseInt(parts[2]) + '日';
+
+    if (bills.length === 0) {
+      box.innerHTML = '<div class="text-xs text-gray-300 text-center py-2">' + label + ' · 暂无记录</div>';
+      return;
+    }
+
+    var h = '<div class="text-xs text-gray-400 font-medium mb-2">' + label + ' 的账单</div>';
+    bills.forEach(function(b) {
+      var cat = ALL_CATS.find(function(c) { return c.name === b.category; }) || { icon: '📌', color: '#ccc' };
+      var sign = b.type === 'income' ? '+' : '-';
+      var colorCls = b.type === 'income' ? 'color:#48bb78' : 'color:#f56565';
+      h += '<div class="flex items-center justify-between py-1.5 group">' +
+        '<div class="flex items-center gap-2">' +
+          '<span class="text-sm">' + cat.icon + '</span>' +
+          '<span class="text-xs text-gray-600">' + b.category + (b.note ? ' · ' + b.note : '') + '</span>' +
+        '</div>' +
+        '<div class="flex items-center gap-2">' +
+          '<span class="text-xs font-medium" style="' + colorCls + '">' + sign + fmtMoney(b.amount).slice(1) + '</span>' +
+          '<button class="text-gray-300 hover:text-primary text-xs opacity-0 group-hover:opacity-100 transition-opacity" data-edit="' + b.id + '" title="编辑">✎</button>' +
+          '<button class="text-gray-300 hover:text-red-400 text-xs opacity-0 group-hover:opacity-100 transition-opacity" data-del="' + b.id + '" title="删除">✕</button>' +
+        '</div>' +
+      '</div>';
+    });
+    box.innerHTML = h;
+
+    box.querySelectorAll('[data-edit]').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var bill = loadBills().find(function(b) { return b.id === btn.dataset.edit; });
+        if (bill) openEditModal(bill);
+      });
+    });
+
+    box.querySelectorAll('[data-del]').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        if (confirm('确定删除这条记录吗？')) {
+          deleteBill(btn.dataset.del);
+          updateDashboard();
+        }
+      });
+    });
+  }
+
+  // ==================== 待办数据层（保留用于云端同步） ====================
+  function loadTodos() {
+    try { return JSON.parse(localStorage.getItem(LS_TODOS) || '[]'); }
+    catch (e) { return []; }
+  }
+  function saveTodos(todos) {
+    localStorage.setItem(LS_TODOS, JSON.stringify(todos));
+  }
+
+  // ==================== 周期预算渲染 ====================
+  function renderCycleBudget() {
+    var template = loadBudgetTemplate();
+    var cycle = getCurrentCycle();
+    var cycleDays = getCycleDays();
+    var parts = cycle.start.split('-');
+    var endParts = cycle.end.split('-');
+    document.getElementById('cycleDateLabel').textContent =
+      parseInt(parts[1]) + '月' + parseInt(parts[2]) + '日 → ' +
+      parseInt(endParts[1]) + '月' + parseInt(endParts[2]) + '日（' + cycleDays + '天）';
+
+    var bills = getBillsForCycle();
+    var content = document.getElementById('cycleBudgetContent');
+    var emptyEl = document.getElementById('cycleBudgetEmpty');
+
+    if (template.categories.length === 0) {
+      content.innerHTML = '';
+      emptyEl.classList.remove('hidden');
+      return;
+    }
+    emptyEl.classList.add('hidden');
+
+    var html = '';
+    var noSubCats = [];
+
+    // Categories with sub-categories
+    template.categories.forEach(function(cat) {
+      var catInfo = null;
+      for (var i = 0; i < EXPENSE_CATS.length; i++) {
+        if (EXPENSE_CATS[i].name === cat.name) { catInfo = EXPENSE_CATS[i]; break; }
+      }
+      if (!catInfo) return;
+
+      if (!cat.subs || cat.subs.length === 0) {
+        // No sub-categories: just show total
+        var catBills = bills.filter(function(b) { return b.category === cat.name; });
+        var catTotal = sumAll(catBills);
+        noSubCats.push({ name: cat.name, icon: catInfo.icon, color: catInfo.color, total: catTotal });
+        return;
+      }
+
+      // Calculate cycle budget and spending for each sub
+      var catBudgetTotal = 0;
+      var catSpent = 0;
+      var subRows = '';
+      // All bills in this category (with or without sub)
+      var catBills = bills.filter(function(b) { return b.category === cat.name; });
+      var catTotalSpent = sumAll(catBills);
+      cat.subs.forEach(function(sub) {
+        var cycleBudget = sub.dailyBudget * cycleDays;
+        catBudgetTotal += cycleBudget;
+        var subBills = bills.filter(function(b) { return b.category === cat.name && b.sub === sub.name; });
+        var subSpent = sumAll(subBills);
+        catSpent += subSpent;
+        var pct = cycleBudget > 0 ? Math.min((subSpent / cycleBudget) * 100, 100) : 0;
+        var barColor = pct > 80 ? '#f56565' : pct > 50 ? '#ed8936' : '#48bb78';
+        var avgDaily = cycleDays > 0 ? (subSpent / cycleDays).toFixed(1) : '0';
+        subRows +=
+          '<div class="flex items-center gap-3 py-2 pl-6">' +
+            '<span class="text-xs text-gray-400 w-14 flex-shrink-0">' + sub.name + '</span>' +
+            '<div class="flex-1 progress-bar"><div class="progress-fill" style="width:' + pct.toFixed(1) + '%;background:' + barColor + '"></div></div>' +
+            '<span class="text-xs text-gray-400 w-12 text-right flex-shrink-0">¥' + avgDaily + '/天</span>' +
+            '<span class="text-xs w-28 text-right flex-shrink-0"><span class="font-medium" style="color:' + barColor + '">¥' + subSpent.toFixed(0) + '</span> <span class="text-gray-300">/ ¥' + cycleBudget.toFixed(0) + '</span></span>' +
+          '</div>';
+      });
+
+      // Use total spent (including bills without sub) for the category summary
+      var usedForPct = catTotalSpent;
+      var catPct = catBudgetTotal > 0 ? Math.min((usedForPct / catBudgetTotal) * 100, 100) : 0;
+      var catBarColor = catPct > 80 ? '#f56565' : catPct > 50 ? '#ed8936' : '#48bb78';
+      var remaining = catBudgetTotal - usedForPct;
+      var remainColor = remaining >= 0 ? '#48bb78' : '#f56565';
+      html +=
+        '<div class="mb-5">' +
+          '<div class="flex items-center gap-2 mb-2">' +
+            '<span class="text-sm">' + catInfo.icon + '</span>' +
+            '<span class="text-sm font-semibold text-gray-700">' + cat.name + '</span>' +
+            '<span class="flex-1"></span>' +
+            '<span class="text-xs"><span class="font-medium" style="color:' + remainColor + '">剩余 ¥' + remaining.toFixed(0) + '</span></span>' +
+            '<span class="text-xs text-gray-300 ml-2">¥' + usedForPct.toFixed(0) + ' / ¥' + catBudgetTotal.toFixed(0) + '</span>' +
+          '</div>' +
+          '<div class="progress-bar mb-1"><div class="progress-fill" style="width:' + catPct.toFixed(1) + '%;background:' + catBarColor + '"></div></div>' +
+          '<div class="text-xs text-gray-300">日均 ¥' + (catBudgetTotal / cycleDays).toFixed(0) + ' · 周期 ' + cycleDays + ' 天</div>' +
+          subRows +
+        '</div>';
+    });
+
+    // Categories without sub-categories (simple row)
+    if (noSubCats.length > 0) {
+      html += '<div class="pt-3 border-t border-gray-50"><div class="text-xs text-gray-300 mb-3">其他分类（未设子预算）</div><div class="flex flex-wrap gap-4">';
+      noSubCats.forEach(function(c) {
+        html += '<div class="flex items-center gap-1.5 text-xs"><span>' + c.icon + '</span><span class="text-gray-500">' + c.name + '</span><span class="font-medium" style="color:' + c.color + '">¥' + c.total.toFixed(0) + '</span></div>';
+      });
+      html += '</div></div>';
+    }
+
+    content.innerHTML = html;
+  }
+
+  // ==================== 主控渲染函数 ====================
+  function updateDashboard() {
+    var bills = getBillsForMonth(viewYear, viewMonth);
+    var expenses = bills.filter(function(b) { return b.type === 'expense'; });
+
+    document.getElementById('subtitle').textContent = viewYear + '年' + viewMonth + '月 · 个人财务概览';
+    document.getElementById('calendarTitle').textContent = MONTH_CN[viewMonth] + ' ' + viewYear;
+
+    renderCards(expenses);
+    renderCalendar(bills);
+    renderCategoryList(expenses);
+    updatePieChart(expenses);
+    updateBarChart();
+    updateLineChart();
+    renderDayDetail();
+    syncFIREFromData();
+    renderMilestones();
+    renderCycleBudget();
+    cloudSync();
+  }
+
+  // ==================== 日历交互 ====================
+  function selectDate(dateStr) {
+    selectedDate = dateStr;
+    renderCalendar(getBillsForMonth(viewYear, viewMonth));
+    renderDayDetail();
+  }
+
+  // ==================== 记账弹窗逻辑 ====================
+  var modal = document.getElementById('billModal');
+  var amountInput = document.getElementById('billAmount');
+  var categorySelect = document.getElementById('billCategory');
+  var subCategorySelect = document.getElementById('billSubCategory');
+  var subCategoryWrap = document.getElementById('subCategoryWrap');
+  var dateInput = document.getElementById('billDate');
+  var noteInput = document.getElementById('billNote');
+
+  function updateSubCategories() {
+    if (modalType !== 'expense') { subCategoryWrap.style.display = 'none'; return; }
+    var subs = getCategorySubs(categorySelect.value);
+    if (subs.length === 0) {
+      subCategoryWrap.style.display = 'none';
+    } else if (subs.length === 1) {
+      // Only one sub — auto-select and hide the dropdown
+      subCategorySelect.innerHTML = '<option value="' + subs[0].name + '" selected>' + subs[0].name + '</option>';
+      subCategoryWrap.style.display = 'none';
+    } else {
+      subCategoryWrap.style.display = '';
+      subCategorySelect.innerHTML = '<option value="">不选</option>' +
+        subs.map(function(s) { return '<option value="' + s.name + '">' + s.name + '</option>'; }).join('');
+    }
+  }
+
+  function openModal() {
+    editingBillId = null;
+    amountInput.value = '';
+    noteInput.value = '';
+    dateInput.value = selectedDate;
+    setModalType('expense');
+    amountInput.style.borderColor = '';
+    modal.classList.add('is-open');
+    setTimeout(function() { amountInput.focus(); }, 250);
+  }
+
+  function openEditModal(bill) {
+    editingBillId = bill.id;
+    amountInput.value = bill.amount;
+    noteInput.value = bill.note || '';
+    dateInput.value = bill.date;
+    setModalType(bill.type);
+    setTimeout(function() {
+      categorySelect.value = bill.category;
+      updateSubCategories();
+      if (bill.sub) subCategorySelect.value = bill.sub;
+    }, 0);
+    amountInput.style.borderColor = '';
+    modal.classList.add('is-open');
+    setTimeout(function() { amountInput.focus(); amountInput.select(); }, 250);
+  }
+
+  function closeModal() {
+    modal.classList.remove('is-open');
+  }
+
+  function setModalType(type) {
+    modalType = type;
+    document.getElementById('tabExpense').className = 'type-tab' + (type === 'expense' ? ' active-expense' : '');
+    document.getElementById('tabIncome').className = 'type-tab' + (type === 'income' ? ' active-income' : '');
+    var cats = type === 'expense' ? EXPENSE_CATS : INCOME_CATS;
+    categorySelect.innerHTML = cats.map(function(c) { return '<option value="' + c.name + '">' + c.icon + ' ' + c.name + '</option>'; }).join('');
+    updateSubCategories();
+  }
+
+  categorySelect.addEventListener('change', updateSubCategories);
+
+  document.getElementById('addBillBtn').addEventListener('click', openModal);
+  document.getElementById('closeModal').addEventListener('click', closeModal);
+  modal.addEventListener('click', function(e) { if (e.target === modal) closeModal(); });
+  document.getElementById('tabExpense').addEventListener('click', function() { setModalType('expense'); });
+  document.getElementById('tabIncome').addEventListener('click', function() { setModalType('income'); });
+
+  document.getElementById('saveBill').addEventListener('click', function() {
+    var amount = parseFloat(amountInput.value);
+    if (!amount || amount <= 0) {
+      amountInput.style.borderColor = '#f56565';
+      amountInput.focus();
+      return;
+    }
+    amountInput.style.borderColor = '';
+
+    var bill = {
+      id: editingBillId || Date.now().toString(),
+      date: dateInput.value,
+      amount: Math.round(amount * 100) / 100,
+      type: modalType,
+      category: categorySelect.value,
+      sub: (modalType === 'expense' && subCategorySelect.value) ? subCategorySelect.value : '',
+      note: noteInput.value.trim(),
+    };
+
+    if (editingBillId) {
+      var bills = loadBills();
+      var idx = bills.findIndex(function(b) { return b.id === editingBillId; });
+      if (idx !== -1) bills[idx] = bill;
+      saveBills(bills);
+    } else {
+      addBill(bill);
+    }
+
+    var parts = bill.date.split('-');
+    var billY = parseInt(parts[0]), billM = parseInt(parts[1]);
+    if (billY !== viewYear || billM !== viewMonth) {
+      viewYear = billY;
+      viewMonth = billM;
+    }
+
+    closeModal();
+    updateDashboard();
+  });
+
+  // ==================== 月份切换 ====================
+  document.getElementById('prevMonth').addEventListener('click', function() {
+    viewMonth--;
+    if (viewMonth < 1) { viewMonth = 12; viewYear--; }
+    selectedDate = fmtDate(viewYear, viewMonth, 1);
+    updateDashboard();
+  });
+
+  document.getElementById('nextMonth').addEventListener('click', function() {
+    viewMonth++;
+    if (viewMonth > 12) { viewMonth = 1; viewYear++; }
+    selectedDate = fmtDate(viewYear, viewMonth, 1);
+    updateDashboard();
+  });
+
+  // ==================== 清除数据 ====================
+  document.getElementById('resetBtn').addEventListener('click', function() {
+    if (confirm('确定要清除所有数据吗？包括账单、预算、缓冲金和初始资金。此操作不可恢复。')) {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(LS_DAILY_BUDGET);
+      localStorage.removeItem(LS_BUFFER_FUND);
+      localStorage.removeItem(LS_INITIAL_SAVINGS);
+      updateDashboard();
+    }
+  });
+
+  // ==================== 导出 / 导入数据 ====================
+  document.getElementById('exportBtn').addEventListener('click', function() {
+    var data = {
+      _version: 1,
+      _exportTime: new Date().toISOString(),
+      bills: loadBills(),
+      dailyBudget: getDailyBudget(),
+      bufferFund: getBufferFund(),
+      initialSavings: getInitialSavings(),
+      todos: loadTodos(),
+    };
+    var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = '财务数据_' + fmtDate(now.getFullYear(), now.getMonth() + 1, now.getDate()) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+
+  var importFileInput = document.getElementById('importFile');
+  document.getElementById('importBtn').addEventListener('click', function() {
+    importFileInput.click();
+  });
+
+  importFileInput.addEventListener('change', function(e) {
+    var file = e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(ev) {
+      try {
+        var data = JSON.parse(ev.target.result);
+        if (!data._version || !data.bills) {
+          alert('文件格式不正确，请选择之前导出的数据文件。');
+          return;
+        }
+        if (!confirm('导入将覆盖当前所有数据，确定继续吗？')) return;
+        saveBills(data.bills);
+        if (data.dailyBudget != null) setDailyBudget(data.dailyBudget);
+        if (data.bufferFund != null) setBufferFund(data.bufferFund);
+        if (data.initialSavings != null) setInitialSavings(data.initialSavings);
+        if (data.todos) saveTodos(data.todos);
+        updateDashboard();
+        alert('数据导入成功！');
+      } catch (err) {
+        alert('导入失败：文件内容不是有效的 JSON。');
+      }
+    };
+    reader.readAsText(file);
+    importFileInput.value = '';
+  });
+
+  // ==================== 响应式 ====================
+  window.addEventListener('resize', function() {
+    if (barChart) barChart.resize();
+    if (lineChart) lineChart.resize();
+    if (pieChart) pieChart.resize();
+  });
+
+  // ==================== 预算编辑弹窗 ====================
+  var budgetModal = document.getElementById('budgetModal');
+
+  document.getElementById('editBudgetBtn').addEventListener('click', function() {
+    var template = loadBudgetTemplate();
+    document.getElementById('budgetCycleDay').value = template.cycleStartDay || 21;
+    renderBudgetEditors(template);
+    budgetModal.classList.add('is-open');
+  });
+
+  document.getElementById('closeBudgetModal').addEventListener('click', function() {
+    budgetModal.classList.remove('is-open');
+  });
+  budgetModal.addEventListener('click', function(e) { if (e.target === budgetModal) budgetModal.classList.remove('is-open'); });
+
+  function renderBudgetEditors(template) {
+    var container = document.getElementById('budgetCatEditors');
+    var html = '';
+    EXPENSE_CATS.forEach(function(cat) {
+      var existing = null;
+      for (var i = 0; i < template.categories.length; i++) {
+        if (template.categories[i].name === cat.name) { existing = template.categories[i]; break; }
+      }
+      var subs = existing && existing.subs ? existing.subs : [];
+      var subsHtml = subs.map(function(s, idx) {
+        return '<div class="flex items-center gap-2 mt-2">' +
+          '<input type="text" class="form-input budget-sub-name" value="' + s.name.replace(/"/g, '&quot;') + '" style="width:120px;padding:8px 10px;font-size:12px" placeholder="子分类名">' +
+          '<input type="number" class="form-input budget-sub-amount" value="' + s.dailyBudget + '" style="width:100px;padding:8px 10px;font-size:12px" placeholder="每日预算" min="0" step="1">' +
+          '<span class="text-xs text-gray-300">元/天</span>' +
+          '<button class="budget-sub-del text-xs text-gray-300 hover:text-red-400 px-2" data-idx="' + idx + '">✕</button>' +
+        '</div>';
+      }).join('');
+
+      html += '<div class="border border-gray-100 rounded-xl p-4" data-cat="' + cat.name + '">' +
+        '<div class="flex items-center gap-2 mb-2">' +
+          '<span>' + cat.icon + '</span>' +
+          '<span class="text-sm font-medium text-gray-700">' + cat.name + '</span>' +
+          '<span class="flex-1"></span>' +
+          '<button class="budget-add-sub text-xs text-primary hover:underline" data-cat="' + cat.name + '">+ 添加子分类</button>' +
+        '</div>' +
+        '<div class="budget-subs">' + subsHtml + '</div>' +
+      '</div>';
+    });
+    container.innerHTML = html;
+
+    // Bind add sub-category
+    container.querySelectorAll('.budget-add-sub').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var catBlock = btn.closest('[data-cat]');
+        var subsDiv = catBlock.querySelector('.budget-subs');
+        var newRow = document.createElement('div');
+        newRow.className = 'flex items-center gap-2 mt-2';
+        newRow.innerHTML =
+          '<input type="text" class="form-input budget-sub-name" style="width:120px;padding:8px 10px;font-size:12px" placeholder="子分类名">' +
+          '<input type="number" class="form-input budget-sub-amount" style="width:100px;padding:8px 10px;font-size:12px" placeholder="每日预算" min="0" step="1">' +
+          '<span class="text-xs text-gray-300">元/天</span>' +
+          '<button class="budget-sub-del text-xs text-gray-300 hover:text-red-400 px-2">✕</button>';
+        subsDiv.appendChild(newRow);
+        bindSubDel(newRow);
+      });
+    });
+
+    container.querySelectorAll('.budget-sub-del').forEach(function(btn) {
+      bindSubDel(btn.parentElement);
+    });
+  }
+
+  function bindSubDel(row) {
+    var btn = row.querySelector('.budget-sub-del');
+    if (!btn) return;
+    btn.addEventListener('click', function() {
+      row.remove();
+    });
+  }
+
+  document.getElementById('saveBudgetBtn').addEventListener('click', function() {
+    var cycleDay = parseInt(document.getElementById('budgetCycleDay').value) || 21;
+    var categories = [];
+    document.getElementById('budgetCatEditors').querySelectorAll('[data-cat]').forEach(function(block) {
+      var catName = block.dataset.cat;
+      var subs = [];
+      block.querySelectorAll('.budget-subs > div').forEach(function(row) {
+        var name = row.querySelector('.budget-sub-name').value.trim();
+        var budget = parseFloat(row.querySelector('.budget-sub-amount').value) || 0;
+        if (name && budget > 0) subs.push({ name: name, dailyBudget: budget });
+      });
+      categories.push({ name: catName, subs: subs });
+    });
+    saveBudgetTemplate({ cycleStartDay: cycleDay, categories: categories });
+    budgetModal.classList.remove('is-open');
+    updateDashboard();
+  });
+
+  // ==================== 启动 ====================
+  initBarChart();
+  initLineChart();
+  initPieChart();
+  initFIRESliders();
+  loadFromCloud(function() {
+    updateDashboard();
+  });
+
+})();
+</script>
+</body>
+</html>
